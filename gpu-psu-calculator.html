@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<title>顯卡 對應 電源瓦數 計算工具</title>
+<style>
+    :root { --primary: #1e293b; --accent: #2563eb; --bg: #f1f5f9; --success: #10b981; --warning: #f59e0b; --danger: #ef4444; }
+    body { font-family: 'PingFang TC', 'Microsoft JhengHei', sans-serif; background: var(--bg); color: var(--primary); padding: 20px; line-height: 1.5; }
+    .container { max-width: 640px; margin: auto; position: relative; }
+
+    .top-bar { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px; gap: 10px; }
+    .header-title { font-size: 26px; font-weight: 800; }
+    .update-btn { background: white; border: 2px solid var(--accent); color: var(--accent); padding: 8px 14px; border-radius: 10px; font-weight: 700; font-size: 13px; cursor: pointer; white-space: nowrap; }
+    .update-btn:hover { background: #eff6ff; }
+    .header-sub { text-align: center; font-size: 14px; color: #64748b; margin-bottom: 24px; }
+
+    .card { background: white; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); padding: 25px; margin-bottom: 20px; border: 1px solid #e2e8f0; }
+    .card-title { font-size: 17px; font-weight: bold; color: var(--accent); margin: 0 0 16px; display: flex; align-items: center; gap: 8px; }
+
+    select { width: 100%; padding: 12px 14px; font-size: 15px; border-radius: 10px; border: 2px solid #cbd5e1; font-weight: 600; color: var(--primary); background: white; cursor: pointer; }
+    select:focus { outline: none; border-color: var(--accent); }
+
+    .result-empty { text-align: center; padding: 30px 10px; color: #94a3b8; font-size: 14px; }
+
+    .headline { text-align: center; padding: 6px 0 22px; }
+    .headline-label { font-size: 13px; color: #64748b; margin-bottom: 6px; }
+    .headline-value { font-size: 46px; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
+    .headline-sub { font-size: 12px; color: #94a3b8; margin-top: 4px; }
+
+    .breakdown { background: #f8fafc; border-radius: 10px; padding: 14px 16px; font-size: 13px; color: #475569; }
+    .breakdown-row { display: flex; justify-content: space-between; padding: 5px 0; }
+    .breakdown-row.total { border-top: 1px dashed #cbd5e1; margin-top: 6px; padding-top: 10px; font-weight: 700; color: var(--primary); }
+    .breakdown-row .mono { font-family: 'Courier New', monospace; font-weight: 700; }
+
+    /* Update panel */
+    .update-panel { display: none; }
+    .update-panel.open { display: block; }
+    .form-row { display: flex; gap: 10px; margin-bottom: 12px; }
+    .form-row input { flex: 1; padding: 10px 12px; border-radius: 8px; border: 2px solid #cbd5e1; font-size: 14px; }
+    .form-row input:focus { outline: none; border-color: var(--accent); }
+    .add-btn { background: var(--accent); color: white; border: none; padding: 10px 18px; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 13px; }
+    .add-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .form-hint { font-size: 11.5px; color: #94a3b8; margin: -6px 0 14px; }
+    .custom-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+    .custom-item { display: flex; justify-content: space-between; align-items: center; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 12px; font-size: 13px; }
+    .custom-item .del-btn { background: none; border: none; color: var(--danger); cursor: pointer; font-size: 15px; font-weight: bold; padding: 2px 6px; }
+    .save-status { font-size: 12px; color: #94a3b8; margin-top: 8px; min-height: 16px; }
+    .save-status.ok { color: var(--success); }
+    .save-status.err { color: var(--danger); }
+
+    .formula-box { background: #eff6ff; border-radius: 10px; padding: 16px 18px; font-size: 13px; color: #1e40af; line-height: 1.8; }
+    .formula-box code { background: white; padding: 2px 7px; border-radius: 6px; font-family: 'Courier New', monospace; font-weight: 700; }
+    .steps-list { font-family: 'Courier New', monospace; font-size: 12.5px; color: #475569; background: #f8fafc; padding: 10px 12px; border-radius: 8px; margin-top: 10px; }
+
+    .shared-note { font-size: 11px; color: #94a3b8; margin-top: 10px; }
+</style>
+</head>
+<body>
+
+<div class="container">
+    <div class="top-bar">
+        <div class="header-title">🎮 顯卡 對應 電源瓦數</div>
+        <button class="update-btn" id="toggleUpdateBtn" onclick="toggleUpdatePanel()">🔄 更新顯卡資料庫</button>
+    </div>
+    <div class="header-sub">選擇顯卡與處理器等級，自動計算建議電源瓦數</div>
+
+    <div class="card update-panel" id="updatePanel">
+        <div class="card-title">➕ 新增顯卡（產生程式碼）</div>
+        <div class="form-row">
+            <select id="newGpuGroup" style="flex:1;">
+                <option value="0">NVIDIA RTX 50 系列</option>
+                <option value="1">NVIDIA RTX 40 系列</option>
+                <option value="2">NVIDIA RTX 30 系列</option>
+                <option value="3">AMD RX 7900 系列</option>
+                <option value="new">＋ 建立新分類…</option>
+            </select>
+        </div>
+        <div class="form-row" id="newGroupNameRow" style="display:none;">
+            <input type="text" id="newGroupName" placeholder="新分類名稱，例如 NVIDIA RTX 60 系列">
+        </div>
+        <div class="form-row">
+            <input type="text" id="newGpuName" placeholder="型號，例如 RTX 6090">
+            <input type="number" id="newGpuTdp" placeholder="額定功耗 TDP (W)，例如 600">
+        </div>
+        <div class="form-hint">TDP 請填官方公布的額定功耗數字。按下方按鈕會：① 立刻加到這一頁的下拉選單讓你先測試瓦數對不對，② 產生一行程式碼，複製貼到檔案裡的 BUILTIN_GPUS 就能永久生效。</div>
+        <button class="add-btn" id="addGpuBtn" onclick="addCustomGpu()">加入預覽 + 產生程式碼</button>
+        <div class="save-status" id="saveStatus"></div>
+
+        <div id="codeOutputWrap" style="display:none; margin-top:14px;">
+            <div class="form-hint" style="margin:0 0 6px;">把這行貼到檔案裡對應分類的陣列最後面（開頭 <code style="background:#eef2ff;padding:1px 5px;border-radius:4px;">const BUILTIN_GPUS = [...]</code> 那段），存檔後重新上傳到 GitHub 即可永久生效：</div>
+            <div style="display:flex; gap:8px; align-items:flex-start;">
+                <code id="codeOutput" style="flex:1; display:block; background:#0f172a; color:#a5f3fc; padding:12px 14px; border-radius:8px; font-size:12.5px; white-space:pre-wrap; word-break:break-all;"></code>
+                <button class="add-btn" style="white-space:nowrap;" onclick="copyCode()">複製</button>
+            </div>
+        </div>
+
+        <div id="customListWrap" style="margin-top:18px;"></div>
+        <div class="shared-note">⚠️ 這裡加入的是「本次預覽」用，重新整理頁面就會消失。要永久生效請複製程式碼貼進檔案。</div>
+    </div>
+
+    <div class="card">
+        <div class="card-title">🖥️ 選擇顯示卡</div>
+        <select id="gpuSelect" onchange="renderResult()"></select>
+    </div>
+
+    <div class="card">
+        <div class="card-title">🧠 選擇處理器等級</div>
+        <select id="cpuSelect" onchange="renderResult()">
+            <option value="0">Intel i5 / AMD R5 系列（估算 TDP 約 125W）</option>
+            <option value="1" selected>Intel i7 / AMD R7 (X3D) 系列（估算 TDP 約 180W）</option>
+            <option value="2">Intel i9 / AMD R9 (X3D) 系列（估算 TDP 約 230W）</option>
+            <option value="3">Intel HEDT / AMD Threadripper（估算 TDP 約 320W）</option>
+        </select>
+    </div>
+
+    <div class="card">
+        <div class="card-title">⚡ 建議電源瓦數</div>
+        <div id="resultArea"><div class="result-empty">請先在上方選擇顯示卡</div></div>
+    </div>
+
+    <div class="card">
+        <div class="card-title">📐 計算方式說明</div>
+        <div class="formula-box">
+            建議瓦數 = 無條件進位到標準規格「 <code>(GPU額定功耗 + CPU額定功耗) × 1.5</code> 」<br><br>
+            <b>為什麼乘以 1.5？</b><br>
+            這個倍率把以下幾件事一次算進去：主機板、記憶體、儲存裝置、風扇等其他元件功耗（約占整機 15-20%）、電源本身轉換效率的損耗、以及顯卡瞬間尖峰用電（transient spike，尤其高階顯卡開機或滿載瞬間可能遠高於平均值）。這是業界常用的簡易估算倍率，不是廠商官方精算值，但足夠日常選購參考。
+        </div>
+        <div class="steps-list">
+            標準電源瓦數規格：450 / 550 / 650 / 750 / 850 / 1000 / 1200 / 1300 / 1600 / 2000 W<br>
+            計算出來的數字會無條件進位到「最接近的下一級」規格。
+        </div>
+        <div class="formula-box" style="background:#fff7ed; color:#9a3412; margin-top:14px;">
+            <b>⚠️ 這是簡化估算，不是精算值，以下幾點要老實說：</b><br><br>
+            <b>1. TDP ≠ 實際瞬間耗電。</b>官方標示的額定功耗，跟處理器/顯卡滿載瞬間的實際尖峰用電常常有落差（例如高階 CPU 的 PL2 瞬間功耗可能比標示的 TDP 高上許多）。<br><br>
+            <b>2. 瞬間尖峰（transient spike）不是靠乘倍率就能處理的。</b>特別是走 12VHPWR / 16-pin 的高階顯卡，ATX 3.0 / 3.1 規範要求電源要能承受短暫超過額定功率兩倍以上的微秒級尖峰，這是電源「暫態反應設計」的問題，跟算出來的總瓦數大小是兩回事——瓦數夠，不代表暫態設計夠。<br><br>
+            <b>3. 沒有考慮電源效率曲線。</b>多數 80 PLUS 電源在 50-60% 負載時效率最高、也最安靜耐用。比較嚴謹的做法是抓「長期使用落在這個甜蜜點附近」的瓦數，而不只是抓「剛好夠用」的下限。<br><br>
+            <b>4. 週邊設備沒有精算。</b>公式裡的 15-20% 只是粗略假設，如果你有多顆硬碟、水冷幫浦、大量風扇或 RGB 裝置，實際占比可能更高。<br><br>
+            這個工具適合拿來快速抓一個「大概方向」，正式採購前建議還是對照顯卡官方公布的建議電源瓦數，或用電源廠商提供的完整功耗計算機。
+        </div>
+    </div>
+</div>
+
+<script>
+    const CPU_TDP = [125, 180, 230, 320];
+    const STANDARD_STEPS = [450, 550, 650, 750, 850, 1000, 1200, 1300, 1600, 2000];
+
+    const BUILTIN_GPUS = [
+        { group: "NVIDIA RTX 50 系列", items: [
+            { name: "RTX 5090", tdp: 575 },
+            { name: "RTX 5080", tdp: 360 },
+            { name: "RTX 5070 Ti", tdp: 300 },
+            { name: "RTX 5070", tdp: 250 },
+        ]},
+        { group: "NVIDIA RTX 40 系列", items: [
+            { name: "RTX 4090", tdp: 450 },
+            { name: "RTX 4080", tdp: 320 },
+            { name: "RTX 4070 Ti", tdp: 285 },
+            { name: "RTX 4070", tdp: 200 },
+            { name: "RTX 4060 Ti", tdp: 160 },
+            { name: "RTX 4060", tdp: 115 },
+        ]},
+        { group: "NVIDIA RTX 30 系列", items: [
+            { name: "RTX 3090 Ti", tdp: 450 },
+            { name: "RTX 3090", tdp: 350 },
+            { name: "RTX 3080 Ti", tdp: 350 },
+            { name: "RTX 3080", tdp: 320 },
+            { name: "RTX 3070 Ti", tdp: 290 },
+            { name: "RTX 3070", tdp: 220 },
+            { name: "RTX 3060 Ti", tdp: 200 },
+            { name: "RTX 3060", tdp: 170 },
+            { name: "RTX 3050", tdp: 130 },
+        ]},
+        { group: "AMD RX 7900 系列", items: [
+            { name: "RX 7900 XTX", tdp: 355 },
+            { name: "RX 7900 XT", tdp: 315 },
+            { name: "RX 7800 XT", tdp: 263 },
+            { name: "RX 7700 XT", tdp: 245 },
+        ]},
+    ];
+
+    let customGpus = [];
+
+    function roundToStep(watts) {
+        for (const step of STANDARD_STEPS) {
+            if (watts <= step) return step;
+        }
+        return Math.ceil(watts / 100) * 100;
+    }
+
+    function populateSelect() {
+        const sel = document.getElementById('gpuSelect');
+        const prevVal = sel.value;
+        let html = `<option value="" disabled ${!prevVal ? 'selected' : ''}>-- 請選擇顯示卡型號 --</option>`;
+        BUILTIN_GPUS.forEach((grp, gi) => {
+            html += `<optgroup label="${grp.group}">`;
+            grp.items.forEach((item, ii) => {
+                html += `<option value="builtin-${gi}-${ii}">${item.name}（TDP ${item.tdp}W）</option>`;
+            });
+            html += `</optgroup>`;
+        });
+        // Session-only preview items, grouped by their chosen group label
+        const previewGroups = {};
+        customGpus.forEach((item, ci) => {
+            if (!previewGroups[item.groupLabel]) previewGroups[item.groupLabel] = [];
+            previewGroups[item.groupLabel].push({ ...item, ci });
+        });
+        Object.keys(previewGroups).forEach(label => {
+            html += `<optgroup label="${label}（本次預覽）">`;
+            previewGroups[label].forEach(item => {
+                html += `<option value="custom-${item.ci}">${item.name}（TDP ${item.tdp}W）</option>`;
+            });
+            html += `</optgroup>`;
+        });
+        sel.innerHTML = html;
+        if (prevVal && [...sel.options].some(o => o.value === prevVal)) {
+            sel.value = prevVal;
+        }
+    }
+
+    function getSelectedGpu() {
+        const val = document.getElementById('gpuSelect').value;
+        if (!val) return null;
+        const [kind, a, b] = val.split('-');
+        if (kind === 'builtin') return BUILTIN_GPUS[Number(a)].items[Number(b)];
+        if (kind === 'custom') return customGpus[Number(a)];
+        return null;
+    }
+
+    function renderResult() {
+        const gpu = getSelectedGpu();
+        const resultArea = document.getElementById('resultArea');
+        if (!gpu) {
+            resultArea.innerHTML = `<div class="result-empty">請先在上方選擇顯示卡</div>`;
+            return;
+        }
+        const cpuTierIdx = Number(document.getElementById('cpuSelect').value);
+        const cpuTdp = CPU_TDP[cpuTierIdx];
+        const rawTotal = (gpu.tdp + cpuTdp) * 1.5;
+        const recommended = roundToStep(rawTotal);
+
+        resultArea.innerHTML = `
+            <div class="headline">
+                <div class="headline-label">${gpu.name} 建議電源</div>
+                <div class="headline-value">${recommended}W</div>
+                <div class="headline-sub">依所選處理器等級估算</div>
+            </div>
+            <div class="breakdown">
+                <div class="breakdown-row"><span>顯卡額定功耗 (GPU TDP)</span><span class="mono">${gpu.tdp}W</span></div>
+                <div class="breakdown-row"><span>處理器估算功耗 (CPU TDP)</span><span class="mono">${cpuTdp}W</span></div>
+                <div class="breakdown-row"><span>合計 × 1.5 倍率</span><span class="mono">${rawTotal.toFixed(0)}W</span></div>
+                <div class="breakdown-row total"><span>無條件進位至標準規格</span><span class="mono">${recommended}W</span></div>
+            </div>
+        `;
+    }
+
+    // ---- Update panel: session preview + code-snippet generator ----
+    // No backend/storage is used here on purpose — this file is meant to be
+    // hosted as a plain static HTML (e.g. on GitHub), so anything "saved"
+    // must live directly in this file's source code, not in a database.
+
+    const GROUP_NAMES = BUILTIN_GPUS.map(g => g.group);
+    let lastGeneratedCode = '';
+
+    function toggleUpdatePanel() {
+        const panel = document.getElementById('updatePanel');
+        panel.classList.toggle('open');
+    }
+
+    document.getElementById('newGpuGroup').addEventListener('change', (e) => {
+        document.getElementById('newGroupNameRow').style.display = e.target.value === 'new' ? 'flex' : 'none';
+    });
+
+    function renderCustomList() {
+        const wrap = document.getElementById('customListWrap');
+        if (customGpus.length === 0) {
+            wrap.innerHTML = `<div style="font-size:12px;color:#94a3b8;">目前沒有本次預覽的顯卡。</div>`;
+            return;
+        }
+        wrap.innerHTML = `<div class="custom-list">` + customGpus.map((g, i) => `
+            <div class="custom-item">
+                <span>${g.name} — TDP ${g.tdp}W（${g.groupLabel}）</span>
+                <button class="del-btn" onclick="deleteCustomGpu(${i})">✕</button>
+            </div>
+        `).join('') + `</div>`;
+    }
+
+    function addCustomGpu() {
+        const groupSel = document.getElementById('newGpuGroup');
+        const newGroupInput = document.getElementById('newGroupName');
+        const nameInput = document.getElementById('newGpuName');
+        const tdpInput = document.getElementById('newGpuTdp');
+        const statusEl = document.getElementById('saveStatus');
+
+        const name = nameInput.value.trim();
+        const tdp = Number(tdpInput.value);
+        const isNewGroup = groupSel.value === 'new';
+        const groupLabel = isNewGroup ? newGroupInput.value.trim() : GROUP_NAMES[Number(groupSel.value)];
+
+        if (!name || !tdp || tdp <= 0) {
+            statusEl.textContent = '請輸入正確的型號名稱與 TDP 數字';
+            statusEl.className = 'save-status err';
+            return;
+        }
+        if (isNewGroup && !groupLabel) {
+            statusEl.textContent = '請輸入新分類的名稱';
+            statusEl.className = 'save-status err';
+            return;
+        }
+
+        customGpus.push({ name, tdp, groupLabel });
+        populateSelect();
+        renderCustomList();
+
+        // Build the code line(s) to paste into BUILTIN_GPUS
+        if (isNewGroup) {
+            lastGeneratedCode =
+`{ group: "${groupLabel}", items: [
+    { name: "${name}", tdp: ${tdp} },
+]},`;
+        } else {
+            lastGeneratedCode = `{ name: "${name}", tdp: ${tdp} },`;
+        }
+
+        const codeEl = document.getElementById('codeOutput');
+        codeEl.textContent = lastGeneratedCode;
+        document.getElementById('codeOutputWrap').style.display = 'block';
+
+        statusEl.textContent = `已加入本頁預覽，可以往上選這張卡先測試瓦數。`;
+        statusEl.className = 'save-status ok';
+        nameInput.value = '';
+        tdpInput.value = '';
+    }
+
+    function copyCode() {
+        const statusEl = document.getElementById('saveStatus');
+        navigator.clipboard.writeText(lastGeneratedCode).then(() => {
+            statusEl.textContent = '程式碼已複製，貼到檔案裡存檔即可。';
+            statusEl.className = 'save-status ok';
+        }).catch(() => {
+            statusEl.textContent = '自動複製失敗，請手動選取上面的程式碼複製。';
+            statusEl.className = 'save-status err';
+        });
+    }
+
+    function deleteCustomGpu(index) {
+        customGpus.splice(index, 1);
+        populateSelect();
+        renderCustomList();
+        renderResult();
+    }
+
+    // ---- init ----
+    populateSelect();
+    renderCustomList();
+</script>
+
+</body>
+</html>
