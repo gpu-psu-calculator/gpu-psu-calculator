@@ -10,8 +10,6 @@
 
     .top-bar { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px; gap: 10px; }
     .header-title { font-size: 26px; font-weight: 800; }
-    .update-btn { background: white; border: 2px solid var(--accent); color: var(--accent); padding: 8px 14px; border-radius: 10px; font-weight: 700; font-size: 13px; cursor: pointer; white-space: nowrap; }
-    .update-btn:hover { background: #eff6ff; }
     .header-sub { text-align: center; font-size: 14px; color: #64748b; margin-bottom: 24px; }
 
     .card { background: white; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); padding: 25px; margin-bottom: 20px; border: 1px solid #e2e8f0; }
@@ -60,43 +58,8 @@
 <div class="container">
     <div class="top-bar">
         <div class="header-title">🎮 顯卡 對應 電源瓦數</div>
-        <button class="update-btn" id="toggleUpdateBtn" onclick="toggleUpdatePanel()">🔄 更新顯卡資料庫</button>
     </div>
     <div class="header-sub">選擇顯卡與處理器等級，自動計算建議電源瓦數</div>
-
-    <div class="card update-panel" id="updatePanel">
-        <div class="card-title">➕ 新增顯卡（產生程式碼）</div>
-        <div class="form-row">
-            <select id="newGpuGroup" style="flex:1;">
-                <option value="0">NVIDIA RTX 50 系列</option>
-                <option value="1">NVIDIA RTX 40 系列</option>
-                <option value="2">NVIDIA RTX 30 系列</option>
-                <option value="3">AMD RX 7900 系列</option>
-                <option value="new">＋ 建立新分類…</option>
-            </select>
-        </div>
-        <div class="form-row" id="newGroupNameRow" style="display:none;">
-            <input type="text" id="newGroupName" placeholder="新分類名稱，例如 NVIDIA RTX 60 系列">
-        </div>
-        <div class="form-row">
-            <input type="text" id="newGpuName" placeholder="型號，例如 RTX 6090">
-            <input type="number" id="newGpuTdp" placeholder="額定功耗 TDP (W)，例如 600">
-        </div>
-        <div class="form-hint">TDP 請填官方公布的額定功耗數字。按下方按鈕會：① 立刻加到這一頁的下拉選單讓你先測試瓦數對不對，② 產生一行程式碼，複製貼到檔案裡的 BUILTIN_GPUS 就能永久生效。</div>
-        <button class="add-btn" id="addGpuBtn" onclick="addCustomGpu()">加入預覽 + 產生程式碼</button>
-        <div class="save-status" id="saveStatus"></div>
-
-        <div id="codeOutputWrap" style="display:none; margin-top:14px;">
-            <div class="form-hint" style="margin:0 0 6px;">把這行貼到檔案裡對應分類的陣列最後面（開頭 <code style="background:#eef2ff;padding:1px 5px;border-radius:4px;">const BUILTIN_GPUS = [...]</code> 那段），存檔後重新上傳到 GitHub 即可永久生效：</div>
-            <div style="display:flex; gap:8px; align-items:flex-start;">
-                <code id="codeOutput" style="flex:1; display:block; background:#0f172a; color:#a5f3fc; padding:12px 14px; border-radius:8px; font-size:12.5px; white-space:pre-wrap; word-break:break-all;"></code>
-                <button class="add-btn" style="white-space:nowrap;" onclick="copyCode()">複製</button>
-            </div>
-        </div>
-
-        <div id="customListWrap" style="margin-top:18px;"></div>
-        <div class="shared-note">⚠️ 這裡加入的是「本次預覽」用，重新整理頁面就會消失。要永久生效請複製程式碼貼進檔案。</div>
-    </div>
 
     <div class="card">
         <div class="card-title">🖥️ 選擇顯示卡</div>
@@ -253,105 +216,9 @@
         `;
     }
 
-    // ---- Update panel: session preview + code-snippet generator ----
-    // No backend/storage is used here on purpose — this file is meant to be
-    // hosted as a plain static HTML (e.g. on GitHub), so anything "saved"
-    // must live directly in this file's source code, not in a database.
-
-    const GROUP_NAMES = BUILTIN_GPUS.map(g => g.group);
-    let lastGeneratedCode = '';
-
-    function toggleUpdatePanel() {
-        const panel = document.getElementById('updatePanel');
-        panel.classList.toggle('open');
-    }
-
-    document.getElementById('newGpuGroup').addEventListener('change', (e) => {
-        document.getElementById('newGroupNameRow').style.display = e.target.value === 'new' ? 'flex' : 'none';
-    });
-
-    function renderCustomList() {
-        const wrap = document.getElementById('customListWrap');
-        if (customGpus.length === 0) {
-            wrap.innerHTML = `<div style="font-size:12px;color:#94a3b8;">目前沒有本次預覽的顯卡。</div>`;
-            return;
-        }
-        wrap.innerHTML = `<div class="custom-list">` + customGpus.map((g, i) => `
-            <div class="custom-item">
-                <span>${g.name} — TDP ${g.tdp}W（${g.groupLabel}）</span>
-                <button class="del-btn" onclick="deleteCustomGpu(${i})">✕</button>
-            </div>
-        `).join('') + `</div>`;
-    }
-
-    function addCustomGpu() {
-        const groupSel = document.getElementById('newGpuGroup');
-        const newGroupInput = document.getElementById('newGroupName');
-        const nameInput = document.getElementById('newGpuName');
-        const tdpInput = document.getElementById('newGpuTdp');
-        const statusEl = document.getElementById('saveStatus');
-
-        const name = nameInput.value.trim();
-        const tdp = Number(tdpInput.value);
-        const isNewGroup = groupSel.value === 'new';
-        const groupLabel = isNewGroup ? newGroupInput.value.trim() : GROUP_NAMES[Number(groupSel.value)];
-
-        if (!name || !tdp || tdp <= 0) {
-            statusEl.textContent = '請輸入正確的型號名稱與 TDP 數字';
-            statusEl.className = 'save-status err';
-            return;
-        }
-        if (isNewGroup && !groupLabel) {
-            statusEl.textContent = '請輸入新分類的名稱';
-            statusEl.className = 'save-status err';
-            return;
-        }
-
-        customGpus.push({ name, tdp, groupLabel });
-        populateSelect();
-        renderCustomList();
-
-        // Build the code line(s) to paste into BUILTIN_GPUS
-        if (isNewGroup) {
-            lastGeneratedCode =
-`{ group: "${groupLabel}", items: [
-    { name: "${name}", tdp: ${tdp} },
-]},`;
-        } else {
-            lastGeneratedCode = `{ name: "${name}", tdp: ${tdp} },`;
-        }
-
-        const codeEl = document.getElementById('codeOutput');
-        codeEl.textContent = lastGeneratedCode;
-        document.getElementById('codeOutputWrap').style.display = 'block';
-
-        statusEl.textContent = `已加入本頁預覽，可以往上選這張卡先測試瓦數。`;
-        statusEl.className = 'save-status ok';
-        nameInput.value = '';
-        tdpInput.value = '';
-    }
-
-    function copyCode() {
-        const statusEl = document.getElementById('saveStatus');
-        navigator.clipboard.writeText(lastGeneratedCode).then(() => {
-            statusEl.textContent = '程式碼已複製，貼到檔案裡存檔即可。';
-            statusEl.className = 'save-status ok';
-        }).catch(() => {
-            statusEl.textContent = '自動複製失敗，請手動選取上面的程式碼複製。';
-            statusEl.className = 'save-status err';
-        });
-    }
-
-    function deleteCustomGpu(index) {
-        customGpus.splice(index, 1);
-        populateSelect();
-        renderCustomList();
-        renderResult();
-    }
-
     // ---- init ----
     populateSelect();
-    renderCustomList();
+
 </script>
 
 </body>
